@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RxPad">
+<title>RxPad — Dr. Rosales</title>
+<style>
+  :root {
+    --navy: #1a2e4a; --teal: #0d7c6e; --teal-light: #e8f5f3; --teal-mid: #b2ddd8;
+    --red: #c0392b; --amber: #e67e22; --bg: #f4f7f9; --card: #ffffff;
+    --text: #1a2e4a; --text-muted: #6b7c93; --border: #dce4ed;
+    --hold: #fff3e0; --hold-border: #ffb74d;
+    --acute: #fce8e8; --acute-border: #e57373;
+    --radius: 12px; --shadow: 0 2px 8px rgba(26,46,74,0.10);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  .screen { display: none; flex-direction: column; min-height: 100vh; }
+  .screen.active { display: flex; }
+  .topbar {
+    background: var(--navy); color: #fff; padding: 52px 16px 12px;
+    display: flex; align-items: center; gap: 10px;
+    position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+  }
+  .topbar-back { background: none; border: none; color: #fff; font-size: 22px; cursor: pointer; padding: 0 4px; line-height: 1; }
+  .topbar-title { flex: 1; font-size: 17px; font-weight: 600; }
+  .topbar-action { background: var(--teal); border: none; color: #fff; border-radius: 8px; padding: 7px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .topbar-logo { font-size: 20px; font-weight: 800; color: #fff; }
+  .topbar-logo span { color: var(--teal-mid); }
+  .content { flex: 1; padding: 16px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .search-wrap { position: relative; margin-bottom: 16px; }
+  .search-wrap input { width: 100%; padding: 11px 16px 11px 40px; border: 1.5px solid var(--border); border-radius: var(--radius); font-size: 15px; background: var(--card); color: var(--text); outline: none; -webkit-appearance: none; }
+  .search-wrap input:focus { border-color: var(--teal); }
+  .search-icon { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 16px; pointer-events: none; }
+  .patient-card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 12px; cursor: pointer; border-left: 4px solid var(--teal); }
+  .patient-card:active { opacity: 0.7; }
+  .patient-avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--teal-light); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; font-weight: 700; color: var(--teal); }
+  .patient-info { flex: 1; min-width: 0; }
+  .patient-name { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .patient-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .patient-arrow { color: var(--text-muted); font-size: 18px; }
+  .med-count { font-size: 11px; background: var(--teal-light); color: var(--teal); border-radius: 20px; padding: 2px 8px; font-weight: 600; margin-top: 4px; display: inline-block; }
+  .detail-header { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow); }
+  .detail-name { font-size: 19px; font-weight: 800; color: var(--navy); }
+  .detail-meta { font-size: 14px; color: var(--text-muted); margin-top: 4px; }
+  .detail-date { font-size: 13px; color: var(--teal); margin-top: 6px; font-weight: 600; }
+  .rx-type-row { display: flex; gap: 8px; margin-bottom: 16px; }
+  .rx-type-btn { flex: 1; padding: 10px; border-radius: var(--radius); border: 2px solid var(--border); background: var(--card); font-size: 13px; font-weight: 600; cursor: pointer; color: var(--text-muted); -webkit-appearance: none; }
+  .rx-type-btn.active { border-color: var(--teal); background: var(--teal); color: #fff; }
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .section-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); }
+  .add-btn { background: var(--teal); color: #fff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .add-acute-btn { background: var(--red); color: #fff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .med-card { background: var(--card); border-radius: var(--radius); padding: 13px 14px; margin-bottom: 8px; box-shadow: var(--shadow); border-left: 4px solid var(--teal); }
+  .med-card.on-hold { border-left-color: var(--hold-border); background: var(--hold); }
+  .med-card.acute { border-left-color: var(--acute-border); background: var(--acute); }
+  .med-name { font-size: 15px; font-weight: 700; }
+  .med-details { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
+  .med-hold-badge { display: inline-block; background: var(--hold-border); color: #fff; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+  .med-acute-badge { display: inline-block; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+  .med-actions { display: flex; gap: 8px; margin-top: 10px; }
+  .med-edit-btn { flex: 1; padding: 8px; border: 1.5px solid var(--teal); background: none; color: var(--teal); border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .med-del-btn { flex: 1; padding: 8px; border: 1.5px solid var(--red); background: none; color: var(--red); border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .rx-print-btn { width: 100%; padding: 14px; background: var(--navy); color: #fff; border: none; border-radius: var(--radius); font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px; margin-bottom: 40px; }
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200; align-items: flex-end; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--card); border-radius: 20px 20px 0 0; padding: 20px 20px 40px; width: 100%; max-width: 480px; max-height: 88vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .modal-title { font-size: 17px; font-weight: 800; }
+  .modal-close { background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-muted); padding: 4px 8px; }
+  .form-group { margin-bottom: 14px; }
+  .form-label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-muted); margin-bottom: 6px; }
+  .form-input, .form-select { width: 100%; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 16px; background: var(--bg); color: var(--text); outline: none; -webkit-appearance: none; }
+  .form-input:focus, .form-select:focus { border-color: var(--teal); background: #fff; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .form-check-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 12px; background: var(--bg); border-radius: 10px; }
+  .form-check-row input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--amber); flex-shrink: 0; }
+  .form-check-row label { font-size: 14px; font-weight: 600; color: var(--amber); }
+  .form-check-row.teal label { color: var(--teal); }
+  .form-save-btn { width: 100%; padding: 15px; background: var(--teal); color: #fff; border: none; border-radius: var(--radius); font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 6px; }
+  .form-save-btn.red { background: var(--red); }
+  .rx-preview-wrap { background: var(--card); margin: 16px; border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .rx-clinic-header { padding: 18px 20px 12px; border-bottom: 2px solid var(--border); }
+  .rx-clinic-name-syntech { font-size: 20px; font-weight: 900; color: var(--navy); display: flex; align-items: center; gap: 8px; }
+  .rx-clinic-name-own { font-size: 20px; font-weight: 900; color: var(--red); }
+  .rx-clinic-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; line-height: 1.6; }
+  .rx-patient-info { padding: 12px 20px; border-bottom: 1px solid var(--border); }
+  .rx-patient-row { display: flex; gap: 8px; font-size: 14px; margin-bottom: 3px; }
+  .rx-patient-row .lbl { font-weight: 700; min-width: 70px; }
+  .rx-body { padding: 16px 20px; }
+  .rx-symbol { font-size: 32px; font-style: italic; font-weight: 900; color: var(--navy); margin-bottom: 14px; font-family: Georgia, serif; }
+  .rx-med-item { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px dashed var(--border); }
+  .rx-med-item:last-child { border-bottom: none; }
+  .rx-med-name { font-size: 15px; font-weight: 700; }
+  .rx-med-sig { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
+  .rx-footer { padding: 16px 20px; border-top: 2px solid var(--border); }
+  .rx-sig-line { border-top: 1.5px solid var(--navy); width: 200px; margin: 30px 0 6px auto; }
+  .rx-doc-name { font-size: 14px; font-weight: 800; text-align: right; }
+  .rx-doc-details { font-size: 12px; color: var(--text-muted); text-align: right; margin-top: 4px; line-height: 1.7; }
+  .print-actions { display: flex; gap: 10px; padding: 0 16px 40px; }
+  .print-btn { flex: 1; padding: 14px; background: var(--teal); color: #fff; border: none; border-radius: var(--radius); font-size: 15px; font-weight: 700; cursor: pointer; }
+  .back-btn { flex: 1; padding: 14px; background: var(--bg); color: var(--navy); border: 2px solid var(--border); border-radius: var(--radius); font-size: 15px; font-weight: 700; cursor: pointer; }
+  .add-patient-content { padding: 16px; }
+  .toast { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 11px 22px; border-radius: 24px; font-size: 14px; font-weight: 600; z-index: 999; opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap; }
+  .toast.show { opacity: 1; }
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--text-muted); }
+  .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+  .loading { text-align: center; padding: 60px 20px; color: var(--text-muted); font-size: 16px; }
+  /* PRINT */
+  @media print {
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body > *:not(#screen-rx) { display: none !important; }
+    #screen-rx { display: block !important; min-height: unset; }
+    .topbar, .print-actions { display: none !important; }
+    .rx-preview-wrap { margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SCREEN 1: LIST -->
+<div id="screen-list" class="screen active">
+  <div class="topbar">
+    <div class="topbar-logo">Rx<span>Pad</span></div>
+    <div class="topbar-title" style="font-size:13px;color:#a0b4c8;">Dr. Rosales</div>
+    <button class="topbar-action" onclick="showAddPatient()">+ Patient</button>
+  </div>
+  <div class="content">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="search-input" placeholder="Search patients…" oninput="filterPatients(this.value)" autocomplete="off" autocorrect="off" spellcheck="false">
+    </div>
+    <div id="patient-list"><div class="loading">Loading…</div></div>
+  </div>
+</div>
+
+<!-- SCREEN 2: DETAIL -->
+<div id="screen-detail" class="screen">
+  <div class="topbar">
+    <button class="topbar-back" onclick="showList()">‹</button>
+    <div class="topbar-title" id="detail-topbar-name"></div>
+    <button class="topbar-action" onclick="showRxPreview()">🖨 Rx</button>
+  </div>
+  <div class="content">
+    <div class="detail-header">
+      <div class="detail-name" id="detail-name"></div>
+      <div class="detail-meta" id="detail-meta"></div>
+      <div class="detail-date" id="detail-date"></div>
+    </div>
+    <div class="rx-type-row">
+      <button class="rx-type-btn active" id="btn-syntech" onclick="setRxType('syntech')">🏥 Syntech</button>
+      <button class="rx-type-btn" id="btn-clinic" onclick="setRxType('clinic')">🩺 Own Clinic</button>
+    </div>
+    <div class="section-header">
+      <span class="section-title">Regular Medications</span>
+      <button class="add-btn" onclick="openMedModal(null,false)">+ Add Med</button>
+    </div>
+    <div id="med-list"></div>
+    <div class="section-header" style="margin-top:18px;">
+      <span class="section-title" style="color:var(--red);">⚡ Acute / PRN</span>
+      <button class="add-acute-btn" onclick="openMedModal(null,true)">+ Acute</button>
+    </div>
+    <div id="acute-list"></div>
+    <button class="rx-print-btn" onclick="showRxPreview()">📄 Generate Rx</button>
+  </div>
+</div>
+
+<!-- SCREEN 3: RX PREVIEW -->
+<div id="screen-rx" class="screen">
+  <div class="topbar">
+    <button class="topbar-back" onclick="showDetail()">‹</button>
+    <div class="topbar-title">Rx Preview</div>
+  </div>
+  <div id="rx-preview-container"></div>
+  <div class="print-actions">
+    <button class="back-btn" onclick="showDetail()">‹ Back</button>
+    <button class="print-btn" onclick="window.print()">🖨 Print / Save PDF</button>
+  </div>
+</div>
+
+<!-- SCREEN 4: ADD PATIENT -->
+<div id="screen-add-patient" class="screen">
+  <div class="topbar">
+    <button class="topbar-back" onclick="showList()">‹</button>
+    <div class="topbar-title">New Patient</div>
+  </div>
+  <div class="add-patient-content">
+    <div class="form-group">
+      <label class="form-label">Full Name (Last, First MI)</label>
+      <input class="form-input" id="new-name" placeholder="e.g. DELA CRUZ, JUAN R." autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Age</label>
+        <input class="form-input" id="new-age" type="number" placeholder="45" inputmode="numeric">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Sex</label>
+        <select class="form-select" id="new-sex">
+          <option value="M">Male</option>
+          <option value="F">Female</option>
+        </select>
+      </div>
+    </div>
+    <button class="form-save-btn" onclick="saveNewPatient()">Save Patient</button>
+  </div>
+</div>
+
+<!-- MED MODAL -->
+<div class="modal-overlay" id="med-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="med-modal-title">Add Medication</div>
+      <button class="modal-close" onclick="closeMedModal()">✕</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Drug Name &amp; Strength</label>
+      <input class="form-input" id="med-name" placeholder="e.g. Amlodipine 10mg" autocorrect="off" autocapitalize="words" spellcheck="false">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Dose</label>
+        <select class="form-select" id="med-dose" onchange="toggleCustom('med-dose','custom-dose-group')">
+          <option>1 tab</option><option>2 tabs</option><option>3 tabs</option><option>4 tabs</option>
+          <option>1/2 tab</option><option>1/4 tab</option>
+          <option>1 cap</option><option>2 caps</option>
+          <option>1 sachet</option><option>1 amp</option><option>1 vial</option>
+          <option>4000 units</option><option>6000 units</option>
+          <option>Custom…</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Frequency</label>
+        <select class="form-select" id="med-freq" onchange="toggleCustom('med-freq','custom-freq-group')">
+          <option>OD</option><option>OD AM</option><option>OD PM</option><option>OD HS</option>
+          <option>BID</option><option>TID</option><option>QID</option>
+          <option>Q4H</option><option>Q6H</option><option>Q8H</option><option>Q12H</option>
+          <option>PRN</option><option>STAT</option>
+          <option>3x/week</option><option>Mon-Wed-Fri</option>
+          <option>Once weekly</option><option>Post-HD</option>
+          <option>Custom…</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group" id="custom-dose-group" style="display:none;">
+      <label class="form-label">Custom Dose</label>
+      <input class="form-input" id="med-dose-custom" placeholder="Enter dose" autocorrect="off">
+    </div>
+    <div class="form-group" id="custom-freq-group" style="display:none;">
+      <label class="form-label">Custom Frequency</label>
+      <input class="form-input" id="med-freq-custom" placeholder="Enter frequency" autocorrect="off">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Quantity (#)</label>
+      <input class="form-input" id="med-qty" type="number" value="100" inputmode="numeric">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Instructions (optional)</label>
+      <input class="form-input" id="med-instructions" placeholder="e.g. after breakfast, with meals" autocorrect="off">
+    </div>
+    <div class="form-check-row" id="hold-check-row">
+      <input type="checkbox" id="med-hold">
+      <label for="med-hold">⚠️ Mark as ON HOLD</label>
+    </div>
+    <div class="form-check-row teal" id="keep-check-row" style="display:none;">
+      <input type="checkbox" id="med-keep">
+      <label for="med-keep">✚ Add to regular medications</label>
+    </div>
+    <button class="form-save-btn" id="med-save-btn" onclick="saveMed()">Save Medication</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ══════════════════════════════════
+// CONSTANTS
+// ══════════════════════════════════
+const DOCTOR = {
+  name: 'Louie Patrick R. Rosales, MD',
+  specialty: 'General Practice Medicine',
+  license: '0171158', ptr: '564001', s2: 'S2012360PNP121427-H'
+};
+const SYNTECH_INFO = {
+  address: 'Brgy. Basak Kapapeng, Lapu-Lapu City 6015',
+  contact: '(032) 503-5625 | +63 9566146468',
+  email: 'syntechdialysis@gmail.com'
+};
+const CLINIC_INFO = {
+  address: 'Syntech Dialysis Center, Kapapeng Basak, Lapu-Lapu City, Philippines 6015'
+};
+
+// ══════════════════════════════════
+// INDEXEDDB
+// ══════════════════════════════════
+const DB_NAME = 'RxPadDB', DB_VER = 1, STORE = 'patients';
+let db = null;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains(STORE)) {
+        d.createObjectStore(STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = e => { db = e.target.result; resolve(db); };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function dbGetAll() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const req = tx.objectStore(STORE).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function dbPut(patient) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const req = tx.objectStore(STORE).put(patient);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function dbDelete(id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const req = tx.objectStore(STORE).delete(id);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// ══════════════════════════════════
+// SEED DATA (runs once if DB empty)
+// ══════════════════════════════════
+const SEED = [
+  { id:1, name:'GABULE, MARLO', age:51, sex:'M', meds:[
+    {id:'m1',name:'Fernarate FA',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'NaHCO3 650mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m3',name:'Ca + Vit D (Caltrak)',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m4',name:'Telmisartan + Amlodipine 40/10mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m5',name:'Carvedilol 25mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m6',name:'Atorvastatin 40mg',dose:'1 tab',freq:'OD HS',qty:100,instructions:'',hold:false},
+    {id:'m7',name:'Febuxostat 40mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m8',name:'Colchicine 500mg',dose:'1 tab',freq:'PRN',qty:100,instructions:'for pain',hold:false},
+  ], acuteMeds:[] },
+  { id:2, name:'PATINGGAN, ALBERTO V. JR.', age:44, sex:'M', meds:[
+    {id:'m1',name:'Carvedilol 6.25mg',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'Amlodipine Besylate 10mg',dose:'1 tab',freq:'OD',qty:100,instructions:'after breakfast',hold:false},
+    {id:'m3',name:'Febuxostat 40mg',dose:'1 tab',freq:'OD',qty:100,instructions:'after lunch',hold:false},
+    {id:'m4',name:'Sevelamer Carbonate 800mg',dose:'1 tab',freq:'TID',qty:100,instructions:'after meals',hold:false},
+    {id:'m5',name:'Calcium Carbonate 500mg',dose:'1 tab',freq:'BID',qty:100,instructions:'after breakfast and dinner',hold:false},
+    {id:'m6',name:'Clonidine HCl 75mcg',dose:'1 tab',freq:'TID',qty:100,instructions:'PRN for SBP >160mmHg',hold:false},
+    {id:'m7',name:'Telmisartan 40mg',dose:'1 tab',freq:'OD',qty:100,instructions:'after breakfast; on HD days post-HD',hold:false},
+    {id:'m8',name:'EPO 6000 units',dose:'6000 units',freq:'3x/week',qty:100,instructions:'',hold:false},
+  ], acuteMeds:[] },
+  { id:3, name:'PACALIOGA, CLARITA', age:52, sex:'F', meds:[
+    {id:'m1',name:'Carvedilol 6.25mg',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'Amlodipine 10mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m3',name:'Ferrous Sulfate',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m4',name:'Vitamin B Complex',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m5',name:'Calcium Carbonate 500mg',dose:'1 tab',freq:'TID',qty:100,instructions:'',hold:false},
+    {id:'m6',name:'Telmisartan 40mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m7',name:'Aspirin 80mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+  ], acuteMeds:[] },
+  { id:4, name:'CANSANCIO, RODRIGO R.', age:63, sex:'M', meds:[
+    {id:'m1',name:'Linagliptin 5mg',dose:'1 tab',freq:'OD AM',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'Calcium Carbonate 500mg',dose:'1 tab',freq:'TID',qty:100,instructions:'',hold:false},
+    {id:'m3',name:'Sodium Bicarbonate 650mg',dose:'1 tab',freq:'TID',qty:100,instructions:'',hold:false},
+    {id:'m4',name:'Ferrous Sulfate + FA',dose:'1 tab',freq:'OD AM',qty:100,instructions:'',hold:false},
+    {id:'m5',name:'Amlodipine 10mg',dose:'1 tab',freq:'OD PM',qty:100,instructions:'',hold:false},
+    {id:'m6',name:'Losartan 100mg',dose:'1 tab',freq:'OD AM',qty:100,instructions:'',hold:false},
+  ], acuteMeds:[] },
+  { id:5, name:'ARROYO, CRISPIN DELA PENA', age:43, sex:'M', meds:[
+    {id:'m1',name:'NaHCO3 650mg',dose:'1 tab',freq:'TID',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'CaCO3 500mg',dose:'1 tab',freq:'TID',qty:100,instructions:'',hold:false},
+    {id:'m3',name:'Linagliptin 5mg',dose:'1 tab',freq:'OD AM',qty:100,instructions:'',hold:false},
+    {id:'m4',name:'Telmisartan 40mg',dose:'1 tab',freq:'OD AM',qty:100,instructions:'',hold:false},
+    {id:'m5',name:'FeSO4 + Folate',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m6',name:'Sevelamer 800mg',dose:'1 tab',freq:'TID',qty:100,instructions:'',hold:false},
+    {id:'m7',name:'HR tabs (maintenance)',dose:'4 tabs',freq:'OD',qty:100,instructions:'before breakfast or after dialysis',hold:false},
+    {id:'m8',name:'Vitamin B Complex',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m9',name:'Felodipine 5mg',dose:'1 tab',freq:'OD',qty:100,instructions:'morning',hold:false},
+    {id:'m10',name:'NAC 600mg sachet',dose:'1 sachet',freq:'BID',qty:100,instructions:'mix with 200mL water',hold:false},
+    {id:'m11',name:'Carvedilol 6.25mg',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+  ], acuteMeds:[] },
+  { id:6, name:'LOPEZ, JULIUS C.', age:60, sex:'M', meds:[
+    {id:'m1',name:'Telmisartan 40mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'Linagliptin 5mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m3',name:'Duloxetine 600mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:true},
+    {id:'m4',name:'Carvedilol 6.25mg',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m5',name:'Allopurinol 100mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m6',name:'Sevelamer 500mg',dose:'1 tab',freq:'TID',qty:100,instructions:'',hold:false},
+    {id:'m7',name:'Clopidogrel 75mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m8',name:'Ca + Vit D3',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m9',name:'Vitamin B Complex',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m10',name:'Ferrous Sulfate',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m11',name:'Clonidine 100mcg',dose:'1 tab',freq:'BID',qty:100,instructions:'PRN',hold:false},
+  ], acuteMeds:[] },
+  { id:7, name:'PERGAMINO, SUSANA DEMAYO', age:76, sex:'F', meds:[
+    {id:'m1',name:'Telmisartan 80mg',dose:'1 tab',freq:'OD',qty:100,instructions:'after dinner',hold:false},
+    {id:'m2',name:'Linagliptin 5mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m3',name:'KAA 600mg',dose:'1 tab',freq:'TID',qty:100,instructions:'with meals',hold:false},
+    {id:'m4',name:'ISDN 5mg',dose:'1 tab',freq:'PRN',qty:100,instructions:'sublingual for SBP ≥180mmHg',hold:false},
+    {id:'m5',name:'Imdur 60mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m6',name:'Felodipine 10mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m7',name:'EPO 4000 units',dose:'4000 units',freq:'Once weekly',qty:100,instructions:'',hold:false},
+    {id:'m8',name:'Clonidine 150mcg',dose:'1 tab',freq:'TID',qty:100,instructions:'',hold:false},
+    {id:'m9',name:'Ceftazidime 500mg',dose:'1 vial',freq:'Post-HD',qty:100,instructions:'IVTT x6 doses',hold:false},
+    {id:'m10',name:'Apixaban 2.5mg',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m11',name:'Amiodarone 200mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+  ], acuteMeds:[] },
+  { id:8, name:'INOPIA, JULITA MANGUIAT', age:66, sex:'F', meds:[
+    {id:'m1',name:'Telmisartan 80mg',dose:'1 tab',freq:'OD AM',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'Amlodipine 10mg',dose:'1 tab',freq:'OD AM',qty:100,instructions:'',hold:false},
+    {id:'m3',name:'Clonidine 75mg',dose:'1 tab',freq:'TID',qty:100,instructions:'',hold:false},
+    {id:'m4',name:'Febuxostat 40mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m5',name:'Ferrous Sulfate 300mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m6',name:'Folic Acid',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m7',name:'NaHCO3',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m8',name:'CaCO3',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:true},
+  ], acuteMeds:[] },
+  { id:9, name:'CUSTODIO, MARJESS', age:44, sex:'F', meds:[
+    {id:'m1',name:'Telmisartan/Amlodipine 40/5mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'Sevelamer 800mg',dose:'3 tabs',freq:'TID',qty:100,instructions:'with meals',hold:false},
+    {id:'m3',name:'Carvedilol 25mg',dose:'2 tabs',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m4',name:'Ferrous Sulfate + FA',dose:'2 tabs',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m5',name:'Ca + Calcitriol + Vit D',dose:'2 tabs',freq:'BID',qty:100,instructions:'',hold:false},
+  ], acuteMeds:[] },
+  { id:10, name:'SUMPAYANG, MECIA MONTECILLO', age:67, sex:'M', meds:[
+    {id:'m1',name:'Telmisartan 40mg',dose:'1 tab',freq:'OD PM',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'Amlodipine 5mg',dose:'1 tab',freq:'OD AM',qty:100,instructions:'',hold:false},
+    {id:'m3',name:'Clonidine 75mg',dose:'1 tab',freq:'PRN',qty:100,instructions:'for BP ≥150/100 mmHg',hold:false},
+    {id:'m4',name:'Febuxostat 40mg',dose:'1 tab',freq:'Mon-Wed-Fri',qty:100,instructions:'',hold:false},
+    {id:'m5',name:'Vitamin B Complex',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m6',name:'CaCO3 500mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:true},
+    {id:'m7',name:'FeSO4 + FA',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m8',name:'Linagliptin 5mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+  ], acuteMeds:[] },
+  { id:11, name:'DUZA, VALERIA', age:72, sex:'F', meds:[
+    {id:'m1',name:'Losartan 100mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m2',name:'Amlodipine 10mg',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m3',name:'Furosemide 40mg',dose:'1 tab',freq:'BID',qty:100,instructions:'on non-HD days',hold:false},
+    {id:'m4',name:'Fe + FA + Vit B',dose:'1 tab',freq:'OD',qty:100,instructions:'',hold:false},
+    {id:'m5',name:'NaHCO3 650mg',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+    {id:'m6',name:'Ca + Vit D',dose:'1 tab',freq:'BID',qty:100,instructions:'',hold:false},
+  ], acuteMeds:[] },
+];
+
+async function seedIfEmpty() {
+  const all = await dbGetAll();
+  if (all.length === 0) {
+    for (const p of SEED) await dbPut(p);
+  }
+}
+
+// ══════════════════════════════════
+// STATE
+// ══════════════════════════════════
+let patients = [];
+let currentPatientId = null;
+let currentRxType = 'syntech';
+let editingMedId = null;
+let editingAcute = false;
+
+function getPatient() { return patients.find(p => p.id === currentPatientId); }
+
+async function savePatient(p) {
+  await dbPut(p);
+  const idx = patients.findIndex(x => x.id === p.id);
+  if (idx >= 0) patients[idx] = p; else patients.push(p);
+}
+
+// ══════════════════════════════════
+// NAVIGATION
+// ══════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0,0);
+}
+function showList() { showScreen('screen-list'); renderPatientList(); }
+function showDetail() { showScreen('screen-detail'); renderDetail(); }
+function showRxPreview() { renderRxPreview(); showScreen('screen-rx'); }
+function showAddPatient() {
+  document.getElementById('new-name').value = '';
+  document.getElementById('new-age').value = '';
+  showScreen('screen-add-patient');
+}
+
+// ══════════════════════════════════
+// PATIENT LIST
+// ══════════════════════════════════
+function renderPatientList(filter='') {
+  const list = document.getElementById('patient-list');
+  const f = filter.toLowerCase();
+  const filtered = patients.filter(p => p.name.toLowerCase().includes(f));
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty-state"><div class="icon">👤</div><p>No patients found.</p></div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(p => {
+    const init = p.name.split(',')[0].trim().charAt(0);
+    const active = (p.meds||[]).filter(m=>!m.hold).length;
+    const hold = (p.meds||[]).filter(m=>m.hold).length;
+    return `<div class="patient-card" onclick="openPatient(${p.id})">
+      <div class="patient-avatar">${init}</div>
+      <div class="patient-info">
+        <div class="patient-name">${p.name}</div>
+        <div class="patient-meta">${p.sex==='M'?'♂':'♀'} ${p.age} y/o</div>
+        <span class="med-count">${active} med${active!==1?'s':''}${hold?' · '+hold+' on hold':''}</span>
+      </div>
+      <div class="patient-arrow">›</div>
+    </div>`;
+  }).join('');
+}
+
+function filterPatients(v) { renderPatientList(v); }
+
+function openPatient(id) {
+  currentPatientId = id;
+  currentRxType = 'syntech';
+  showDetail();
+}
+
+// ══════════════════════════════════
+// DETAIL
+// ══════════════════════════════════
+function renderDetail() {
+  const p = getPatient(); if (!p) return;
+  document.getElementById('detail-topbar-name').textContent = p.name.split(',')[0];
+  document.getElementById('detail-name').textContent = p.name;
+  document.getElementById('detail-meta').textContent = `${p.sex==='M'?'Male':'Female'} · ${p.age} years old`;
+  document.getElementById('detail-date').textContent = `Date: ${fmtDate(new Date())}`;
+  document.getElementById('btn-syntech').classList.toggle('active', currentRxType==='syntech');
+  document.getElementById('btn-clinic').classList.toggle('active', currentRxType==='clinic');
+  renderMedList();
+}
+
+function setRxType(t) { currentRxType = t; renderDetail(); }
+
+function renderMedList() {
+  const p = getPatient();
+  const ml = document.getElementById('med-list');
+  const al = document.getElementById('acute-list');
+  ml.innerHTML = (p.meds||[]).length
+    ? (p.meds||[]).map(m=>medCardHTML(m,false)).join('')
+    : `<div class="empty-state"><div class="icon">💊</div><p>No regular meds. Tap + Add Med.</p></div>`;
+  al.innerHTML = (p.acuteMeds||[]).length
+    ? (p.acuteMeds||[]).map(m=>medCardHTML(m,true)).join('')
+    : `<div style="color:var(--text-muted);font-size:13px;padding:6px 0 10px;">None for this visit.</div>`;
+}
+
+function medCardHTML(m, isAcute) {
+  const sig = `${m.dose} ${m.freq}${m.instructions?' — '+m.instructions:''}`;
+  const cls = m.hold ? 'med-card on-hold' : isAcute ? 'med-card acute' : 'med-card';
+  const badge = m.hold ? `<span class="med-hold-badge">ON HOLD</span>` : isAcute ? `<span class="med-acute-badge">ACUTE</span>` : '';
+  return `<div class="${cls}">
+    <div class="med-name">${m.name}${badge}</div>
+    <div class="med-details">${sig} · #${m.qty}</div>
+    <div class="med-actions">
+      <button class="med-edit-btn" onclick="openMedModal('${m.id}',${isAcute})">✏️ Edit</button>
+      <button class="med-del-btn" onclick="deleteMed('${m.id}',${isAcute})">🗑 Remove</button>
+    </div>
+  </div>`;
+}
+
+// ══════════════════════════════════
+// MED MODAL
+// ══════════════════════════════════
+function openMedModal(medId, isAcute) {
+  editingMedId = medId; editingAcute = isAcute;
+  const p = getPatient();
+  document.getElementById('custom-dose-group').style.display = 'none';
+  document.getElementById('custom-freq-group').style.display = 'none';
+  document.getElementById('keep-check-row').style.display = isAcute ? 'flex' : 'none';
+  document.getElementById('hold-check-row').style.display = isAcute ? 'none' : 'flex';
+  document.getElementById('med-save-btn').className = isAcute ? 'form-save-btn red' : 'form-save-btn';
+
+  if (medId) {
+    const arr = isAcute ? (p.acuteMeds||[]) : (p.meds||[]);
+    const m = arr.find(x=>x.id===medId);
+    document.getElementById('med-modal-title').textContent = 'Edit Medication';
+    document.getElementById('med-name').value = m.name;
+    setSelectVal('med-dose','custom-dose-group','med-dose-custom', m.dose);
+    setSelectVal('med-freq','custom-freq-group','med-freq-custom', m.freq);
+    document.getElementById('med-qty').value = m.qty;
+    document.getElementById('med-instructions').value = m.instructions||'';
+    if (!isAcute) document.getElementById('med-hold').checked = m.hold;
+  } else {
+    document.getElementById('med-modal-title').textContent = isAcute ? '⚡ Add Acute Med' : 'Add Medication';
+    document.getElementById('med-name').value = '';
+    document.getElementById('med-dose').value = '1 tab';
+    document.getElementById('med-freq').value = 'OD';
+    document.getElementById('med-qty').value = '100';
+    document.getElementById('med-instructions').value = '';
+    if (!isAcute) document.getElementById('med-hold').checked = false;
+    if (isAcute) document.getElementById('med-keep').checked = false;
+  }
+  document.getElementById('med-modal').classList.add('open');
+}
+
+function setSelectVal(selId, grpId, inputId, val) {
+  const sel = document.getElementById(selId);
+  if ([...sel.options].some(o=>o.value===val)) { sel.value=val; }
+  else { sel.value='Custom…'; document.getElementById(grpId).style.display='block'; document.getElementById(inputId).value=val; }
+}
+
+function toggleCustom(selId, grpId) {
+  const sel = document.getElementById(selId);
+  document.getElementById(grpId).style.display = sel.value==='Custom…' ? 'block' : 'none';
+}
+
+function closeMedModal() { document.getElementById('med-modal').classList.remove('open'); }
+
+async function saveMed() {
+  const p = getPatient();
+  const name = document.getElementById('med-name').value.trim();
+  if (!name) { showToast('Enter a drug name'); return; }
+  const doseRaw = document.getElementById('med-dose').value;
+  const dose = doseRaw==='Custom…' ? document.getElementById('med-dose-custom').value.trim() : doseRaw;
+  const freqRaw = document.getElementById('med-freq').value;
+  const freq = freqRaw==='Custom…' ? document.getElementById('med-freq-custom').value.trim() : freqRaw;
+  const qty = parseInt(document.getElementById('med-qty').value)||100;
+  const instructions = document.getElementById('med-instructions').value.trim();
+  const hold = editingAcute ? false : document.getElementById('med-hold').checked;
+
+  if (!p.meds) p.meds = [];
+  if (!p.acuteMeds) p.acuteMeds = [];
+
+  if (editingMedId) {
+    const arr = editingAcute ? p.acuteMeds : p.meds;
+    const m = arr.find(x=>x.id===editingMedId);
+    if (m) Object.assign(m, {name,dose,freq,qty,instructions,hold});
+    if (editingAcute && document.getElementById('med-keep').checked) {
+      p.meds.push({...m, id:'m'+Date.now(), hold:false});
+    }
+  } else {
+    const nm = {id:'m'+Date.now(), name, dose, freq, qty, instructions, hold};
+    if (editingAcute) {
+      p.acuteMeds.push(nm);
+      if (document.getElementById('med-keep').checked) p.meds.push({...nm, id:'m'+(Date.now()+1), hold:false});
+    } else {
+      p.meds.push(nm);
+    }
+  }
+  await savePatient(p);
+  closeMedModal();
+  renderMedList();
+  showToast('Saved');
+}
+
+async function deleteMed(medId, isAcute) {
+  const p = getPatient();
+  if (isAcute) p.acuteMeds = (p.acuteMeds||[]).filter(m=>m.id!==medId);
+  else p.meds = (p.meds||[]).filter(m=>m.id!==medId);
+  await savePatient(p);
+  renderMedList();
+  showToast('Removed');
+}
+
+// ══════════════════════════════════
+// ADD PATIENT
+// ══════════════════════════════════
+async function saveNewPatient() {
+  const name = document.getElementById('new-name').value.trim().toUpperCase();
+  const age = parseInt(document.getElementById('new-age').value);
+  const sex = document.getElementById('new-sex').value;
+  if (!name||!age) { showToast('Enter name and age'); return; }
+  const np = {id:Date.now(), name, age, sex, meds:[], acuteMeds:[]};
+  await savePatient(np);
+  showToast('Patient added');
+  currentPatientId = np.id;
+  showDetail();
+}
+
+// ══════════════════════════════════
+// RX PREVIEW
+// ══════════════════════════════════
+function renderRxPreview() {
+  const p = getPatient();
+  const allMeds = [...(p.meds||[]).filter(m=>!m.hold), ...(p.acuteMeds||[])];
+  const holdMeds = (p.meds||[]).filter(m=>m.hold);
+
+  let hdr = '';
+  if (currentRxType==='syntech') {
+    hdr = `<div class="rx-clinic-header">
+      <div class="rx-clinic-name-syntech">⬤⬤ Syntech <span style="font-size:13px;font-weight:600;color:#6b7c93;letter-spacing:1px;">DIALYSIS CENTER</span></div>
+      <div class="rx-clinic-sub">${SYNTECH_INFO.address}<br>${SYNTECH_INFO.contact}<br>${SYNTECH_INFO.email}</div>
+    </div>`;
+  } else {
+    hdr = `<div class="rx-clinic-header">
+      <div class="rx-clinic-name-own">ROSALES MEDICAL CLINIC</div>
+      <div style="font-size:13px;font-weight:700;margin-top:3px;">${DOCTOR.name}</div>
+      <div class="rx-clinic-sub">${DOCTOR.specialty}<br>${CLINIC_INFO.address}</div>
+    </div>`;
+  }
+
+  const medsHTML = allMeds.map((m,i) => {
+    const isAcute = (p.acuteMeds||[]).find(a=>a.id===m.id);
+    const badge = isAcute ? `<span style="font-size:9px;background:#c0392b;color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;vertical-align:middle;">ACUTE</span>` : '';
+    const sig = `${m.dose} ${m.freq}${m.instructions?' — '+m.instructions:''}`;
+    return `<div class="rx-med-item">
+      <div class="rx-med-name">${i+1}. ${m.name}${badge}</div>
+      <div class="rx-med-sig">Sig: ${sig} &nbsp;·&nbsp; #${m.qty}</div>
+    </div>`;
+  }).join('');
+
+  const holdHTML = holdMeds.length ? `<div style="margin-top:14px;padding:10px 12px;background:#fff3e0;border-radius:8px;border-left:3px solid #ffb74d;">
+    <div style="font-size:11px;font-weight:700;color:#e67e22;margin-bottom:5px;">ON HOLD — Do not dispense:</div>
+    ${holdMeds.map(m=>`<div style="font-size:12px;color:#7c6b5a;">• ${m.name}</div>`).join('')}
+  </div>` : '';
+
+  document.getElementById('rx-preview-container').innerHTML = `
+    <div class="rx-preview-wrap">
+      ${hdr}
+      <div class="rx-patient-info">
+        <div class="rx-patient-row"><span class="lbl">Name:</span> ${p.name}</div>
+        <div class="rx-patient-row"><span class="lbl">Age/Sex:</span> ${p.age} y/o / ${p.sex==='M'?'Male':'Female'}</div>
+        <div class="rx-patient-row"><span class="lbl">Date:</span> ${fmtDate(new Date())}</div>
+      </div>
+      <div class="rx-body">
+        <div class="rx-symbol">&#8478;</div>
+        ${medsHTML||'<div style="color:#aaa;font-size:14px;">No medications.</div>'}
+        ${holdHTML}
+      </div>
+      <div class="rx-footer">
+        <div class="rx-sig-line"></div>
+        <div class="rx-doc-name">${DOCTOR.name}</div>
+        <div class="rx-doc-details">
+          License No.: ${DOCTOR.license}<br>
+          PTR No.: ${DOCTOR.ptr}<br>
+          S2 No.: ${DOCTOR.s2}
+        </div>
+      </div>
+    </div>`;
+}
+
+// ══════════════════════════════════
+// UTILS
+// ══════════════════════════════════
+function fmtDate(d) {
+  return ['January','February','March','April','May','June','July','August','September','October','November','December'][d.getMonth()]
+    + ' ' + d.getDate() + ', ' + d.getFullYear();
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2000);
+}
+
+document.getElementById('med-modal').addEventListener('click', function(e) {
+  if (e.target===this) closeMedModal();
+});
+
+// ══════════════════════════════════
+// INIT
+// ══════════════════════════════════
+(async () => {
+  await openDB();
+  await seedIfEmpty();
+  patients = await dbGetAll();
+  patients.sort((a,b) => a.name.localeCompare(b.name));
+  renderPatientList();
+})();
+</script>
+</body>
+</html>
