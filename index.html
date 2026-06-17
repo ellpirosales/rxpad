@@ -109,13 +109,29 @@
   .empty-state { text-align: center; padding: 40px 20px; color: var(--text-muted); }
   .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
   .loading { text-align: center; padding: 60px 20px; color: var(--text-muted); font-size: 16px; }
-  /* PRINT */
+  /* PRINT — A5 Portrait Multi-page */
   @media print {
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    @page { size: A5 portrait; margin: 10mm; }
     body > *:not(#screen-rx) { display: none !important; }
     #screen-rx { display: block !important; min-height: unset; }
     .topbar, .print-actions { display: none !important; }
     .rx-preview-wrap { margin: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+    .rx-page { page-break-after: always; page-break-inside: avoid; }
+    .rx-page:last-child { page-break-after: auto; }
+    .rx-clinic-header { padding: 6px 0 5px; border-bottom: 1.5px solid #dce4ed; margin-bottom: 5px; }
+    .rx-clinic-name-syntech, .rx-clinic-name-own { font-size: 13px !important; }
+    .rx-clinic-sub { font-size: 9px !important; line-height: 1.4; }
+    .rx-patient-info { padding: 5px 0; font-size: 10px; }
+    .rx-body { padding: 6px 0; }
+    .rx-symbol { font-size: 20px !important; margin-bottom: 6px; }
+    .rx-med-item { margin-bottom: 6px; padding-bottom: 6px; }
+    .rx-med-name { font-size: 11px !important; }
+    .rx-med-sig { font-size: 10px !important; }
+    .rx-footer { padding: 6px 0; border-top: 1.5px solid #dce4ed; }
+    .rx-sig-line { margin: 16px 0 4px auto; }
+    .rx-doc-name { font-size: 11px !important; }
+    .rx-doc-details { font-size: 9px !important; line-height: 1.5; }
   }
 </style>
 </head>
@@ -127,6 +143,7 @@
     <div class="topbar-logo">Rx<span>Pad</span></div>
     <div class="topbar-title" style="font-size:13px;color:#a0b4c8;">Dr. Rosales</div>
     <button class="topbar-action" onclick="showAddPatient()">+ Patient</button>
+    <button class="topbar-action" style="background:var(--navy);" onclick="resetSyncHost()">🔄 Sync</button>
   </div>
   <div class="content">
     <div class="search-wrap">
@@ -479,6 +496,38 @@ async function savePatient(p) {
   await dbPut(p);
   const idx = patients.findIndex(x => x.id === p.id);
   if (idx >= 0) patients[idx] = p; else patients.push(p);
+
+  // Sync to Google Sheets (only works on local network with sheets-server running)
+  try {
+    const med = (m) => `${m.name} ${m.dose} ${m.freq}${m.instructions ? ' — ' + m.instructions : ''}`;
+    const allMeds = [...(p.meds||[]).map(med), ...(p.acuteMeds||[]).map(med)];
+    const host = getLocalSyncHost();
+    if (host) {
+      await fetch('http://' + host + ':3002/patients/append', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: p.id, name: p.name, age: p.age, sex: p.sex, meds: allMeds })
+      });
+    }
+  } catch(e) {
+    console.warn('Sheets sync unavailable:', e.message);
+  }
+}
+
+// Get the Mac's local IP for syncing — asks once, then remembers
+function getLocalSyncHost() {
+  let host = localStorage.getItem('sync_host');
+  if (!host) {
+    host = prompt('Enter your Mac\'s local WiFi IP for Google Sheets sync (e.g. 192.168.1.24):');
+    if (host) localStorage.setItem('sync_host', host.trim());
+  }
+  return host;
+}
+
+function resetSyncHost() {
+  const current = localStorage.getItem('sync_host') || '';
+  const host = prompt('Update your Mac\'s local WiFi IP for Google Sheets sync:', current);
+  if (host) { localStorage.setItem('sync_host', host.trim()); alert('Sync host updated to: ' + host.trim()); }
 }
 
 // ══════════════════════════════════
@@ -685,65 +734,93 @@ async function saveNewPatient() {
 }
 
 // ══════════════════════════════════
-// RX PREVIEW
+// RX PREVIEW — A5 Multi-page
 // ══════════════════════════════════
 function renderRxPreview() {
   const p = getPatient();
   const allMeds = [...(p.meds||[]).filter(m=>!m.hold), ...(p.acuteMeds||[])];
   const holdMeds = (p.meds||[]).filter(m=>m.hold);
+  const date = fmtDate(new Date());
 
-  let hdr = '';
-  if (currentRxType==='syntech') {
-    hdr = `<div class="rx-clinic-header">
-      <div class="rx-clinic-name-syntech">⬤⬤ Syntech <span style="font-size:13px;font-weight:600;color:#6b7c93;letter-spacing:1px;">DIALYSIS CENTER</span></div>
-      <div class="rx-clinic-sub">${SYNTECH_INFO.address}<br>${SYNTECH_INFO.contact}<br>${SYNTECH_INFO.email}</div>
-    </div>`;
-  } else {
-    hdr = `<div class="rx-clinic-header">
-      <div class="rx-clinic-name-own">ROSALES MEDICAL CLINIC</div>
-      <div style="font-size:13px;font-weight:700;margin-top:3px;">${DOCTOR.name}</div>
-      <div class="rx-clinic-sub">${DOCTOR.specialty}<br>${CLINIC_INFO.address}</div>
+  // Build header HTML (repeated on each page)
+  function buildHeader() {
+    if (currentRxType==='syntech') {
+      return `<div class="rx-clinic-header">
+        <div class="rx-clinic-name-syntech">⬤⬤ Syntech <span style="font-size:11px;font-weight:600;color:#6b7c93;letter-spacing:1px;">DIALYSIS CENTER</span></div>
+        <div class="rx-clinic-sub">${SYNTECH_INFO.address} · ${SYNTECH_INFO.contact} · ${SYNTECH_INFO.email}</div>
+      </div>`;
+    } else {
+      return `<div class="rx-clinic-header">
+        <div class="rx-clinic-name-own">ROSALES MEDICAL CLINIC</div>
+        <div style="font-size:11px;font-weight:700;margin-top:2px;">${DOCTOR.name}</div>
+        <div class="rx-clinic-sub">${DOCTOR.specialty} · ${CLINIC_INFO.address}</div>
+      </div>`;
+    }
+  }
+
+  // Build patient info HTML (repeated on each page)
+  function buildPatientInfo() {
+    return `<div class="rx-patient-info">
+      <div class="rx-patient-row"><span class="lbl">Name:</span> ${p.name}</div>
+      <div class="rx-patient-row"><span class="lbl">Age/Sex:</span> ${p.age} y/o / ${p.sex==='M'?'Male':'Female'}</div>
+      <div class="rx-patient-row"><span class="lbl">Date:</span> ${date}</div>
     </div>`;
   }
 
-  const medsHTML = allMeds.map((m,i) => {
-    const isAcute = (p.acuteMeds||[]).find(a=>a.id===m.id);
-    const badge = isAcute ? `<span style="font-size:9px;background:#c0392b;color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;vertical-align:middle;">ACUTE</span>` : '';
-    const sig = `${m.dose} ${m.freq}${m.instructions?' — '+m.instructions:''}`;
-    return `<div class="rx-med-item">
-      <div class="rx-med-name">${i+1}. ${m.name}${badge}</div>
-      <div class="rx-med-sig">Sig: ${sig} &nbsp;·&nbsp; #${m.qty}</div>
+  // Split meds into pages — 8 meds per page max
+  const MEDS_PER_PAGE = 8;
+  const pages = [];
+  for (let i = 0; i < Math.max(1, allMeds.length); i += MEDS_PER_PAGE) {
+    pages.push(allMeds.slice(i, i + MEDS_PER_PAGE));
+  }
+
+  // Build hold meds block (goes on last page)
+  const holdHTML = holdMeds.length ? `<div style="margin-top:10px;padding:8px 10px;background:#fff3e0;border-radius:6px;border-left:3px solid #ffb74d;">
+    <div style="font-size:10px;font-weight:700;color:#e67e22;margin-bottom:4px;">ON HOLD — Do not dispense:</div>
+    ${holdMeds.map(m=>`<div style="font-size:10px;color:#7c6b5a;">• ${m.name}</div>`).join('')}
+  </div>` : '';
+
+  // Build footer (signature — only on last page)
+  const footerHTML = `<div class="rx-footer">
+    <div class="rx-sig-line"></div>
+    <div class="rx-doc-name">${DOCTOR.name}</div>
+    <div class="rx-doc-details">
+      License No.: ${DOCTOR.license}<br>
+      PTR No.: ${DOCTOR.ptr}<br>
+      S2 No.: ${DOCTOR.s2}
+    </div>
+  </div>`;
+
+  // Build each page
+  const pagesHTML = pages.map((pageMeds, pageIdx) => {
+    const isLast = pageIdx === pages.length - 1;
+    const medsHTML = pageMeds.map((m, i) => {
+      const globalIdx = pageIdx * MEDS_PER_PAGE + i;
+      const isAcute = (p.acuteMeds||[]).find(a=>a.id===m.id);
+      const badge = isAcute ? `<span style="font-size:9px;background:#c0392b;color:#fff;padding:1px 5px;border-radius:3px;margin-left:5px;vertical-align:middle;">ACUTE</span>` : '';
+      const sig = `${m.dose} ${m.freq}${m.instructions?' — '+m.instructions:''}`;
+      return `<div class="rx-med-item">
+        <div class="rx-med-name">${globalIdx+1}. ${m.name}${badge}</div>
+        <div class="rx-med-sig">Sig: ${sig} · #${m.qty}</div>
+      </div>`;
+    }).join('');
+
+    const pageLabel = pages.length > 1 ? `<div style="font-size:9px;color:#6b7c93;text-align:right;margin-bottom:4px;">Page ${pageIdx+1} of ${pages.length}</div>` : '';
+
+    return `<div class="rx-page">
+      ${pageLabel}
+      ${buildHeader()}
+      ${buildPatientInfo()}
+      <div class="rx-body">
+        <div class="rx-symbol">&#8478;</div>
+        ${medsHTML || '<div style="color:#aaa;font-size:12px;">No medications.</div>'}
+        ${isLast ? holdHTML : ''}
+      </div>
+      ${isLast ? footerHTML : '<div style="font-size:9px;color:#6b7c93;text-align:center;margin-top:10px;">— continued on next page —</div>'}
     </div>`;
   }).join('');
 
-  const holdHTML = holdMeds.length ? `<div style="margin-top:14px;padding:10px 12px;background:#fff3e0;border-radius:8px;border-left:3px solid #ffb74d;">
-    <div style="font-size:11px;font-weight:700;color:#e67e22;margin-bottom:5px;">ON HOLD — Do not dispense:</div>
-    ${holdMeds.map(m=>`<div style="font-size:12px;color:#7c6b5a;">• ${m.name}</div>`).join('')}
-  </div>` : '';
-
-  document.getElementById('rx-preview-container').innerHTML = `
-    <div class="rx-preview-wrap">
-      ${hdr}
-      <div class="rx-patient-info">
-        <div class="rx-patient-row"><span class="lbl">Name:</span> ${p.name}</div>
-        <div class="rx-patient-row"><span class="lbl">Age/Sex:</span> ${p.age} y/o / ${p.sex==='M'?'Male':'Female'}</div>
-        <div class="rx-patient-row"><span class="lbl">Date:</span> ${fmtDate(new Date())}</div>
-      </div>
-      <div class="rx-body">
-        <div class="rx-symbol">&#8478;</div>
-        ${medsHTML||'<div style="color:#aaa;font-size:14px;">No medications.</div>'}
-        ${holdHTML}
-      </div>
-      <div class="rx-footer">
-        <div class="rx-sig-line"></div>
-        <div class="rx-doc-name">${DOCTOR.name}</div>
-        <div class="rx-doc-details">
-          License No.: ${DOCTOR.license}<br>
-          PTR No.: ${DOCTOR.ptr}<br>
-          S2 No.: ${DOCTOR.s2}
-        </div>
-      </div>
-    </div>`;
+  document.getElementById('rx-preview-container').innerHTML = `<div class="rx-preview-wrap">${pagesHTML}</div>`;
 }
 
 // ══════════════════════════════════
